@@ -1117,6 +1117,7 @@ impl WaylandWindowStatePtr {
 
     pub fn handle_xdg_surface_event(&self, event: xdg_surface::Event) {
         if let xdg_surface::Event::Configure { serial } = event {
+            let mut size_changed = false;
             {
                 let mut state = self.state.borrow_mut();
                 if let Some(window_controls) = state.in_progress_window_controls.take() {
@@ -1164,6 +1165,7 @@ impl WaylandWindowStatePtr {
                         }
                     }
                     let resized = configure.size.is_some_and(|size| size != state.bounds.size);
+                    size_changed = resized && !throttled;
                     drop(state);
                     if visibility_changed {
                         self.report_visibility(configure.visibility);
@@ -1209,6 +1211,22 @@ impl WaylandWindowStatePtr {
             update_window(state);
             if initial_configure {
                 self.frame(None, FrameRequestSource::NativeCallback);
+            } else if size_changed
+                && matches!(
+                    self.frame_loop.get(),
+                    FrameLoop::AwaitingCallback | FrameLoop::RetryScheduled
+                )
+            {
+                // A compositor animating a resize sends each size just after a
+                // frame callback and waits for a buffer at that size. Waiting for
+                // the next callback, or the retry timer, answers every step up to a
+                // refresh late, so the animation skips; draw the new size now. A
+                // callback or timer already armed finds nothing left to do.
+                self.state.borrow_mut().redraw_requested = true;
+                self.frame(
+                    PlatformFrameSignal::capture(Instant::now),
+                    FrameRequestSource::LocalSchedule,
+                );
             } else {
                 self.request_redraw();
             }
@@ -1813,8 +1831,9 @@ impl PlatformWindow for WaylandWindow {
             .renderer
             .as_ref()
             .map_or(0, |renderer| renderer.max_texture_size() as i32);
-        let (min_width, min_height) =
-            min.map_or((0, 0), |size| (f32::from(size.width) as i32, f32::from(size.height) as i32));
+        let (min_width, min_height) = min.map_or((0, 0), |size| {
+            (f32::from(size.width) as i32, f32::from(size.height) as i32)
+        });
         let (max_width, max_height) = max.map_or((max_texture_size, max_texture_size), |size| {
             (f32::from(size.width) as i32, f32::from(size.height) as i32)
         });
