@@ -1802,6 +1802,26 @@ impl PlatformWindow for WaylandWindow {
         self.borrow().bounds.size
     }
 
+    fn set_size_limits(&self, min: Option<Size<Pixels>>, max: Option<Size<Pixels>>) {
+        let state = self.borrow();
+        let Some(toplevel) = state.surface_state.toplevel() else {
+            return;
+        };
+        // xdg-shell reads zero as "no limit". With no maximum, keep the one every
+        // toplevel is given at creation: what the GPU can render.
+        let max_texture_size = state
+            .renderer
+            .as_ref()
+            .map_or(0, |renderer| renderer.max_texture_size() as i32);
+        let (min_width, min_height) =
+            min.map_or((0, 0), |size| (f32::from(size.width) as i32, f32::from(size.height) as i32));
+        let (max_width, max_height) = max.map_or((max_texture_size, max_texture_size), |size| {
+            (f32::from(size.width) as i32, f32::from(size.height) as i32)
+        });
+        toplevel.set_min_size(min_width, min_height);
+        toplevel.set_max_size(max_width, max_height);
+    }
+
     fn resize(&mut self, size: Size<Pixels>) {
         let state = self.borrow();
 

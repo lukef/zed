@@ -1316,6 +1316,10 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
         false
     }
     fn resize(&mut self, size: Size<Pixels>);
+    /// Sets the smallest and largest sizes the window may be given, where the
+    /// platform lets a window declare them; `None` lifts that limit. Platforms
+    /// without size limits ignore it.
+    fn set_size_limits(&self, _min: Option<Size<Pixels>>, _max: Option<Size<Pixels>>) {}
     fn scale_factor(&self) -> f32;
     fn appearance(&self) -> WindowAppearance;
     fn display(&self) -> Option<Rc<dyn PlatformDisplay>>;

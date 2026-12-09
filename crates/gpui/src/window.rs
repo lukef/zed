@@ -3583,6 +3583,14 @@ impl Window {
         self.platform_window.resize(size);
     }
 
+    /// Sets the smallest and largest sizes the window may be given; `None` lifts
+    /// that limit. On Wayland these are the toplevel's minimum and maximum
+    /// size, which a compositor uses to decide whether the window floats and
+    /// how far it may be resized. They take effect with the next frame.
+    pub fn set_size_limits(&self, min: Option<Size<Pixels>>, max: Option<Size<Pixels>>) {
+        self.platform_window.set_size_limits(min, max);
+    }
+
     /// Returns whether or not the window is currently fullscreen
     pub fn is_fullscreen(&self) -> bool {
         self.platform_window.is_fullscreen()
