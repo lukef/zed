@@ -5757,11 +5757,19 @@ impl Window {
             return false;
         }
 
-        if self.platform_window.background_appearance() != WindowBackgroundAppearance::Opaque {
+        // A transparent window may put text over pixels the compositor blends
+        // with whatever is behind it, where per-channel coverage fringes. An
+        // app that asked for subpixel text by name has said its text sits on
+        // opaque surfaces of its own (a client-drawn frame with rounded
+        // corners, say), so only the platform default stays cautious.
+        let requested = self.text_rendering_mode.get();
+        if requested != TextRenderingMode::Subpixel
+            && self.platform_window.background_appearance() != WindowBackgroundAppearance::Opaque
+        {
             return false;
         }
 
-        let mode = match self.text_rendering_mode.get() {
+        let mode = match requested {
             TextRenderingMode::PlatformDefault => self
                 .text_system()
                 .recommended_rendering_mode(font_id, font_size),
