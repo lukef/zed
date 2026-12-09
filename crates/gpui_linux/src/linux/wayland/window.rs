@@ -113,6 +113,9 @@ pub struct WaylandWindowState {
     children: FxHashMap<ObjectId, bool>,
     pub surface: wl_surface::WlSurface,
     app_id: Option<String>,
+    /// A window that is not resizable keeps its minimum and maximum size equal to
+    /// its size, which is how xdg-shell says a toplevel has a fixed size.
+    is_resizable: bool,
     appearance: WindowAppearance,
     kde_blur: Option<org_kde_kwin_blur::OrgKdeKwinBlur>,
     background_effects: Option<ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1>,
@@ -607,12 +610,19 @@ impl WaylandWindowState {
                 xdg_state.toplevel.set_app_id(app_id.clone());
             }
 
-            // Set max window size based on the GPU's maximum texture dimension.
-            // This prevents the window from being resized larger than what the GPU can render.
-            let max_texture_size = renderer.max_texture_size() as i32;
-            xdg_state
-                .toplevel
-                .set_max_size(max_texture_size, max_texture_size);
+            if options.is_resizable {
+                // Set max window size based on the GPU's maximum texture dimension.
+                // This prevents the window from being resized larger than what the GPU can render.
+                let max_texture_size = renderer.max_texture_size() as i32;
+                xdg_state
+                    .toplevel
+                    .set_max_size(max_texture_size, max_texture_size);
+            } else {
+                let width = f32::from(options.bounds.size.width) as i32;
+                let height = f32::from(options.bounds.size.height) as i32;
+                xdg_state.toplevel.set_min_size(width, height);
+                xdg_state.toplevel.set_max_size(width, height);
+            }
         }
 
         Ok(Self {
@@ -621,6 +631,7 @@ impl WaylandWindowState {
             children: FxHashMap::default(),
             surface,
             app_id: options.app_id,
+            is_resizable: options.is_resizable,
             kde_blur: None,
             background_effects: None,
             viewport,
@@ -1834,6 +1845,14 @@ impl PlatformWindow for WaylandWindow {
         )
         .map(|v| f32::from(v) as i32)
         .map_size(|v| if v <= 0 { 1 } else { v });
+
+        if !state.is_resizable {
+            if let Some(toplevel) = state.surface_state.toplevel() {
+                let size = window_geometry.size;
+                toplevel.set_min_size(size.width, size.height);
+                toplevel.set_max_size(size.width, size.height);
+            }
+        }
 
         state.surface_state.set_geometry(
             window_geometry.origin.x,
